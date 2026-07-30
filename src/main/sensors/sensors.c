@@ -66,7 +66,8 @@ const char * const lookupTableGyroHardware[GYRO_HARDWARE_COUNT] = {
     [GYRO_LSM6DSK320X] = "LSM6DSK320X",
     [GYRO_ICM42622P] = "ICM42622P",
     [GYRO_ICM42686P] = "ICM42686P",
-    [GYRO_VIRTUAL] = "VIRTUAL"
+    [GYRO_VIRTUAL] = "VIRTUAL",
+    [GYRO_LSM6DSV16B] = "LSM6DSV16B"
 };
 
 // sync with accelerationSensor_e
@@ -96,7 +97,8 @@ const char * const lookupTableAccHardware[ACC_HARDWARE_COUNT] = {
     [ACC_LSM6DSK320X] = "LSM6DSK320X",
     [ACC_ICM42622P] = "ICM42622P",
     [ACC_ICM42686P] = "ICM42686P",
-    [ACC_VIRTUAL] = "VIRTUAL"
+    [ACC_VIRTUAL] = "VIRTUAL",
+    [ACC_LSM6DSV16B] = "LSM6DSV16B"
 };
 
 // sync with baroSensor_e

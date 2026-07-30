@@ -70,6 +70,7 @@ typedef enum {
     GYRO_ICM42622P,
     GYRO_ICM42686P,
     GYRO_VIRTUAL,
+    GYRO_LSM6DSV16B,
     GYRO_HARDWARE_COUNT
 } gyroHardware_e;
 

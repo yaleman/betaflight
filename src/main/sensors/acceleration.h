@@ -59,6 +59,7 @@ typedef enum {
     ACC_ICM42622P,
     ACC_ICM42686P,
     ACC_VIRTUAL,
+    ACC_LSM6DSV16B,
     ACC_HARDWARE_COUNT
 } accelerationSensor_e;
 

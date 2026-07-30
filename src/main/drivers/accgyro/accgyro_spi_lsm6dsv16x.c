@@ -24,7 +24,7 @@
 
 #include "platform.h"
 
-#if defined(USE_ACCGYRO_LSM6DSV16X) || defined(USE_ACCGYRO_LSM6DSK320X)
+#if defined(USE_ACCGYRO_LSM6DSV16X) || defined(USE_ACCGYRO_LSM6DSV16B) || defined(USE_ACCGYRO_LSM6DSK320X)
 
 #include "accgyro_spi_lsm6dsv16x.h"
 
@@ -39,6 +39,7 @@
 
 // 10 MHz max SPI frequency
 #define LSM6DSV16X_MAX_SPI_CLK_HZ 10000000
+#define LSM6DSV16B_CTRL6_FS_G_BW_240HZ 0
 
 // Need to see at least this many interrupts during initialisation to confirm EXTI connectivity
 #define GYRO_EXTI_DETECT_THRESHOLD 1000
@@ -459,6 +460,9 @@
 #define LSM6DSV_OUTZ_L_A                    0x2C
 #define LSM6DSV_OUTZ_H_A                    0x2D
 
+// LSM6DSV16B exposes accelerometer axes in Z, Y, X order.
+#define LSM6DSV16B_OUTZ_L_A                 0x28
+
 // Angular rate sensor pitch axis (X) angular rate output register (R)
 #define LSM6DSV_UI_OUTX_L_G_OIS_EIS         0x2E
 #define LSM6DSV_UI_OUTX_H_G_OIS_EIS         0x2F
@@ -878,6 +882,17 @@ uint8_t lsm6dsv16xSpiDetect(const extDevice_t *dev)
     return LSM6DSV16X_SPI;
 }
 
+uint8_t lsm6dsv16bSpiDetect(const extDevice_t *dev)
+{
+    const uint8_t whoAmI = spiReadRegMsk(dev, LSM6DSV_WHO_AM_I);
+
+    if (whoAmI != LSM6DSV16B_WHO_AM_I_CONST) {
+        return MPU_NONE;
+    }
+
+    return LSM6DSV16B_SPI;
+}
+
 static void lsm6dsv16xAccInit(accDev_t *acc)
 {
     // ±16G mode
@@ -930,6 +945,65 @@ static bool lsm6dsv16xAccReadSPI(accDev_t *acc)
     default:
         break;
     }
+
+    return true;
+}
+
+static bool lsm6dsv16bAccReadSPI(accDev_t *acc)
+{
+    switch (acc->gyro->gyroModeSPI) {
+    case GYRO_EXTI_INT:
+    case GYRO_EXTI_NO_INT:
+    {
+        acc->gyro->dev.txBuf[0] = LSM6DSV16B_OUTZ_L_A | 0x80;
+
+        busSegment_t segments[] = {
+                {.u.buffers = {NULL, NULL}, 7, true, NULL},
+                {.u.link = {NULL, NULL}, 0, true, NULL},
+        };
+        segments[0].u.buffers.txData = acc->gyro->dev.txBuf;
+        segments[0].u.buffers.rxData = &acc->gyro->dev.rxBuf[1];
+
+        spiSequence(&acc->gyro->dev, &segments[0]);
+
+        // Wait for completion
+        spiWait(&acc->gyro->dev);
+
+        int16_t *accData = (int16_t *)acc->gyro->dev.rxBuf;
+
+        acc->ADCRaw[X] = accData[3];
+        acc->ADCRaw[Y] = accData[2];
+        acc->ADCRaw[Z] = accData[1];
+        break;
+    }
+
+    case GYRO_EXTI_INT_DMA:
+    {
+        // DMA reads gyro X/Y/Z followed by accelerometer Z/Y/X.
+        int16_t *accData = (int16_t *)acc->gyro->dev.rxBuf;
+
+        acc->ADCRaw[X] = accData[6];
+        acc->ADCRaw[Y] = accData[5];
+        acc->ADCRaw[Z] = accData[4];
+        break;
+    }
+
+    case GYRO_EXTI_INIT:
+    default:
+        break;
+    }
+
+    return true;
+}
+
+bool lsm6dsv16bSpiAccDetect(accDev_t *acc)
+{
+    if (acc->mpuDetectionResult.sensor != LSM6DSV16B_SPI) {
+        return false;
+    }
+
+    acc->initFn = lsm6dsv16xAccInit;
+    acc->readFn = lsm6dsv16bAccReadSPI;
 
     return true;
 }
@@ -1041,6 +1115,58 @@ static void lsm6dsk320xGyroInit(gyroDev_t *gyro)
 
     // Enable the INT1 output to interrupt when new gyro data is ready
     spiWriteReg(dev, LSM6DSV_INT1_CTRL, LSM6DSV_INT1_CTRL_INT1_DRDY_G);
+
+    mpuGyroInit(gyro);
+}
+
+static void lsm6dsv16bGyroInit(gyroDev_t *gyro)
+{
+    const extDevice_t *dev = &gyro->dev;
+
+    spiSetClkDivisor(dev, spiCalculateDivider(LSM6DSV16X_MAX_SPI_CLK_HZ));
+
+    // Reset and wait for the device to become ready.
+    spiWriteReg(dev, LSM6DSV_CTRL3, LSM6DSV_CTRL3_SW_RESET);
+    delay(10);
+
+    // Autoincrement register addresses and prevent partial output updates.
+    spiWriteReg(dev, LSM6DSV_CTRL3, LSM6DSV_CTRL3_IF_INC | LSM6DSV_CTRL3_BDU);
+
+    // Configure ±16 g acceleration and its second low-pass filter.
+    spiWriteReg(dev, LSM6DSV_CTRL8,
+                LSM6DSV_ENCODE_BITS(LSM6DSV_CTRL8_HP_LPF2_XL_BW_4,
+                                    LSM6DSV_CTRL8_HP_LPF2_XL_BW_2_MASK,
+                                    LSM6DSV_CTRL8_HP_LPF2_XL_BW_2_SHIFT) |
+                LSM6DSV_ENCODE_BITS(LSM6DSV_CTRL8_FS_XL_16G,
+                                    LSM6DSV_CTRL8_FS_XL_MASK,
+                                    LSM6DSV_CTRL8_FS_XL_SHIFT));
+    spiWriteReg(dev, LSM6DSV_CTRL9, LSM6DSV_CTRL9_LPF2_XL_EN);
+
+    // Configure ±2000 dps with the 240 Hz LPF1 available at a 960 Hz ODR.
+    spiWriteReg(dev, LSM6DSV_CTRL6,
+                LSM6DSV_ENCODE_BITS(LSM6DSV16B_CTRL6_FS_G_BW_240HZ,
+                                    LSM6DSV_CTRL6_LPF1_G_BW_MASK,
+                                    LSM6DSV_CTRL6_LPF1_G_BW_SHIFT) |
+                LSM6DSV_ENCODE_BITS(LSM6DSV_CTRL6_FS_G_2000DPS,
+                                    LSM6DSV_CTRL6_FS_G_MASK,
+                                    LSM6DSV_CTRL6_FS_G_SHIFT));
+    spiWriteReg(dev, LSM6DSV_CTRL7, LSM6DSV_CTRL7_LPF1_G_EN);
+
+    // LSM6DSV16B supports 960 Hz in high-performance mode.
+    spiWriteReg(dev, LSM6DSV_CTRL1,
+                LSM6DSV_ENCODE_BITS(LSM6DSV_CTRL1_ODR_XL_960HZ,
+                                    LSM6DSV_CTRL1_ODR_XL_MASK,
+                                    LSM6DSV_CTRL1_ODR_XL_SHIFT));
+    spiWriteReg(dev, LSM6DSV_CTRL2,
+                LSM6DSV_ENCODE_BITS(LSM6DSV_CTRL2_ODR_G_960HZ,
+                                    LSM6DSV_CTRL2_ODR_G_MASK,
+                                    LSM6DSV_CTRL2_ODR_G_SHIFT));
+
+    // Generate a pulse on INT1 for each new gyroscope sample.
+    spiWriteReg(dev, LSM6DSV_CTRL4, LSM6DSV_CTRL4_DRDY_PULSED);
+    spiWriteReg(dev, LSM6DSV_INT1_CTRL, LSM6DSV_INT1_CTRL_INT1_DRDY_G);
+
+    gyro->scale = 0.070f;
 
     mpuGyroInit(gyro);
 }
@@ -1219,6 +1345,18 @@ bool lsm6dsv16xSpiGyroDetect(gyroDev_t *gyro)
     return true;
 }
 
+bool lsm6dsv16bSpiGyroDetect(gyroDev_t *gyro)
+{
+    if (gyro->mpuDetectionResult.sensor != LSM6DSV16B_SPI) {
+        return false;
+    }
+
+    gyro->initFn = lsm6dsv16bGyroInit;
+    gyro->readFn = lsm6dsv16xGyroReadSPI;
+
+    return true;
+}
+
 bool lsm6dsk320xSpiGyroDetect(gyroDev_t *gyro)
 {
     if (gyro->mpuDetectionResult.sensor != LSM6DSK320X_SPI) {
@@ -1231,4 +1369,4 @@ bool lsm6dsk320xSpiGyroDetect(gyroDev_t *gyro)
     return true;
 }
 
-#endif // USE_ACCGYRO_LSM6DSV16X || USE_ACCGYRO_LSM6DSK320X
+#endif // USE_ACCGYRO_LSM6DSV16X || USE_ACCGYRO_LSM6DSV16B || USE_ACCGYRO_LSM6DSK320X

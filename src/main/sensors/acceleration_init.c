@@ -310,6 +310,15 @@ retry:
         FALLTHROUGH;
 #endif
 
+#ifdef USE_ACCGYRO_LSM6DSV16B
+    case ACC_LSM6DSV16B:
+        if (lsm6dsv16bSpiAccDetect(dev)) {
+            accHardware = ACC_LSM6DSV16B;
+            break;
+        }
+        FALLTHROUGH;
+#endif
+
 #ifdef USE_ACCGYRO_ICM40609D
     case ACC_ICM40609D:
         if (icm40609SpiAccDetect(dev)) {

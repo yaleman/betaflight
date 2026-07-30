@@ -34,6 +34,12 @@ bool lsm6dsv16xSpiAccDetect(accDev_t *acc);
 bool lsm6dsv16xSpiGyroDetect(gyroDev_t *gyro);
 #endif // USE_ACCGYRO_LSM6DSV16X
 
+#ifdef USE_ACCGYRO_LSM6DSV16B
+uint8_t lsm6dsv16bSpiDetect(const extDevice_t *dev);
+bool lsm6dsv16bSpiAccDetect(accDev_t *acc);
+bool lsm6dsv16bSpiGyroDetect(gyroDev_t *gyro);
+#endif // USE_ACCGYRO_LSM6DSV16B
+
 #ifdef USE_ACCGYRO_LSM6DSK320X
 uint8_t lsm6dsk320xSpiDetect(const extDevice_t *dev);
 bool lsm6dsk320xSpiAccDetect(accDev_t *acc);

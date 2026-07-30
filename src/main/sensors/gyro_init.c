@@ -324,6 +324,7 @@ void gyroInitSensor(gyroSensor_t *gyroSensor, const gyroDeviceConfig_t *config)
     case GYRO_MPU9250:
     case GYRO_LSM6DSO:
     case GYRO_LSM6DSV16X:
+    case GYRO_LSM6DSV16B:
     case GYRO_LSM6DSK320X:
     case GYRO_ICM42622P:
     case GYRO_ICM42686P:
@@ -532,6 +533,15 @@ STATIC_UNIT_TESTED gyroHardware_e gyroDetect(gyroDev_t *dev)
     case GYRO_LSM6DSV16X:
         if (lsm6dsv16xSpiGyroDetect(dev)) {
             gyroHardware = GYRO_LSM6DSV16X;
+            break;
+        }
+        FALLTHROUGH;
+#endif
+
+#ifdef USE_ACCGYRO_LSM6DSV16B
+    case GYRO_LSM6DSV16B:
+        if (lsm6dsv16bSpiGyroDetect(dev)) {
+            gyroHardware = GYRO_LSM6DSV16B;
             break;
         }
         FALLTHROUGH;

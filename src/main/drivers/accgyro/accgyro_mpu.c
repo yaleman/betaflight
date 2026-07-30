@@ -355,6 +355,9 @@ static gyroSpiDetectFn_t gyroSpiDetectFnTable[] = {
 #ifdef USE_ACCGYRO_LSM6DSV16X
     lsm6dsv16xSpiDetect,
 #endif
+#ifdef USE_ACCGYRO_LSM6DSV16B
+    lsm6dsv16bSpiDetect,
+#endif
 #ifdef USE_ACCGYRO_LSM6DSK320X
     lsm6dsk320xSpiDetect,
 #endif
